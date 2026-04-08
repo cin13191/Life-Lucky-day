@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <base target="_top">
+  <meta charset="UTF-8">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/lunar-javascript/lunar.js"></script>
+  <style>
+    @font-face {
+      font-family: 'jf-openhuninn';
+      src: url('https://cdn.jsdelivr.net/gh/cin13191/.font@main/%E7%B2%89%E5%9C%93jf-openhuninn-2.0.ttf') format('truetype');
+      font-weight: normal; font-style: normal; font-display: swap;
+    }
+
+    body {
+      font-family: 'jf-openhuninn', 'Microsoft JhengHei', sans-serif;
+      font-weight: 700; background-color: #fff7ed; color: #7c2d12;
+    }
+
+    .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+    
+    .day-cell { 
+      /* 格子高度改為 105px */
+      min-height: 105px; cursor: pointer; transition: all 0.2s ease; 
+      border: 2px solid #fff; border-radius: 12px; margin: 0px; 
+      background: rgba(255, 255, 255, 0.7);
+    }
+    .selected-day { background-color: #ffcc80 !important; border: 4px solid #f97316 !important; }
+    
+    .btn-base {
+      @apply px-3 py-1 transition-all duration-150 active:scale-95;
+      background-color: transparent; 
+      color: #fb923c; 
+      font-size: 1.5rem; 
+      font-weight: 700;
+      cursor: pointer;
+      border: none;
+      outline: none;
+    }
+
+    .btn-base.active { 
+      color: #7c2d12 !important;           
+      font-weight: 900 !important;
+    }
+
+    .nav-select {
+      @apply bg-transparent border-none outline-none cursor-pointer;
+      color: #7c2d12; 
+      font-family: 'jf-openhuninn', sans-serif;
+    }
+    .nav-select option {
+      color: #ea580c;
+      background-color: white;
+    }
+
+    .mark-label { @apply mt-0.5 px-2 py-0.5 bg-white text-orange-600 text-base rounded-full border-2 border-orange-100 shadow-sm; font-weight: 900; }
+  </style>
+</head>
+<body class="p-4 md:p-6">
+
+  <div class="max-w-[1000px] mx-auto space-y-4">
+    
+    <div class="bg-orange-50 p-6 rounded-[2.5rem] shadow-[0_8px_0_#ffedd5] border-4 border-orange-100 space-y-6">
+      <div class="flex flex-wrap items-center gap-4">
+        <span class="text-2xl text-orange-700">我的屬性：</span>
+        <div class="flex gap-[9px] flex-wrap">
+          <button onclick="setElement('金')" class="btn-base" id="btn-el-金">金</button>
+          <button onclick="setElement('木')" class="btn-base" id="btn-el-木">木</button>
+          <button onclick="setElement('水')" class="btn-base" id="btn-el-水">水</button>
+          <button onclick="setElement('火')" class="btn-base" id="btn-el-火">火</button>
+          <button onclick="setElement('土')" class="btn-base" id="btn-el-土">土</button>
+        </div>
+      </div>
+      
+      <div class="flex flex-wrap items-center gap-4">
+        <span class="text-2xl text-orange-700">時運篩選：</span>
+        <div class="flex gap-[9px] flex-wrap">
+          <button onclick="toggleType('財旺日')" class="btn-base" id="btn-ty-財旺日">💰 財旺日</button>
+          <button onclick="toggleType('事業日')" class="btn-base" id="btn-ty-事業日">🚀 事業日</button>
+          <button onclick="clearFilters()" class="text-xl text-orange-400 hover:text-orange-600 underline ml-4">重設</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="bg-white shadow-[0_12px_0_#fed7aa] rounded-[2.5rem] overflow-hidden border-8 border-white">
+      <div class="bg-orange-400 p-5 text-white flex justify-between items-center relative">
+        <button onclick="changeMonth(-1)" class="bg-orange-500 p-2 px-4 rounded-xl text-xl">←</button>
+        <div class="text-2xl flex items-center gap-3">
+          <select id="yearSelect" class="nav-select" onchange="handleSelectChange()"></select> 年
+          <select id="monthSelect" class="nav-select" onchange="handleSelectChange()"></select> 月
+        </div>
+        <button onclick="changeMonth(1)" class="bg-orange-500 p-2 px-4 rounded-xl text-xl">→</button>
+      </div>
+      <div class="calendar-grid text-center bg-orange-50/50 py-3 text-orange-300 text-2xl">
+        <div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div>
+      </div>
+      <div id="calendarGrid" class="calendar-grid p-1 gap-1"></div>
+    </div>
+
+    <div id="detailPanel" class="bg-amber-50 shadow-[0_8px_0_#fde68a] rounded-[2.5rem] p-6 border-4 border-white">
+      <div id="detailContent" class="space-y-4">
+        <div class="grid grid-cols-2 gap-4">
+          <div class="bg-white p-4 rounded-[1.5rem]"><span class="text-base text-orange-400">國曆</span><p id="solarDetail" class="text-2xl"></p></div>
+          <div class="bg-white p-4 rounded-[1.5rem]"><span class="text-base text-orange-400">農曆</span><p id="lunarDetail" class="text-2xl"></p></div>
+        </div>
+        <div class="bg-orange-100/50 p-4 rounded-[1.5rem] border-2 border-dashed border-orange-200">
+          <span class="text-base text-orange-500">天干地支</span><p id="gzDetail" class="text-2xl font-black"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const FATE_RULES = {
+      "土": { "財旺日": ["壬申", "壬子", "壬辰", "癸酉", "癸丑", "癸亥", "庚子", "庚辰", "庚申", "辛亥"], "事業日": ["甲寅", "甲辰", "乙卯", "乙未", "乙亥"] },
+      "金": { "財旺日": ["甲寅", "甲子", "乙卯", "甲辰", "壬寅", "癸卯", "乙未"], "事業日": ["丙寅", "丁巳", "丙午", "丁未", "丙戌"] },
+      "木": { "財旺日": ["丙寅", "丙午", "丙戌", "丁未", "丁巳", "戊戌", "戊寅", "戊午", "己未", "己巳"], "事業日": ["庚申", "庚戌", "辛丑", "辛巳", "辛酉", "庚辰"] },
+      "水": { "財旺日": ["甲寅","丙辰","乙未", "乙巳", "甲午", "甲戌", "丙午", "丙戌", "丙寅", "丁巳", "丁未"], "事業日": ["戊寅", "戊辰", "戊午", "戊申", "戊戌", "己巳", "己丑", "己未"] },
+      "火": { "財旺日": ["庚辰", "辛丑", "己丑", "戊申", "庚申", "辛酉"], "事業日": ["壬子", "癸丑", "壬辰", "壬申", "癸亥"] }
+    };
+
+    let viewDate = new Date();
+    let selectedElement = "水"; 
+    let selectedTypes = ['財旺日', '事業日']; 
+
+    function init() {
+      populateDropdowns();
+      updateButtonUI();
+      render();
+      const today = new Date().getDate();
+      const cells = document.querySelectorAll('.day-cell');
+      cells.forEach(cell => {
+        const dateSpan = cell.querySelector('span');
+        if(dateSpan && dateSpan.innerText == today) {
+          cell.click();
+        }
+      });
+    }
+
+    function populateDropdowns() {
+      const yearSelect = document.getElementById('yearSelect');
+      const monthSelect = document.getElementById('monthSelect');
+      for (let y = 1900; y <= 2100; y++) {
+        let opt = document.createElement('option');
+        opt.value = y;
+        opt.innerHTML = y;
+        yearSelect.appendChild(opt);
+      }
+      for (let m = 1; m <= 12; m++) {
+        let opt = document.createElement('option');
+        opt.value = m - 1;
+        opt.innerHTML = m;
+        monthSelect.appendChild(opt);
+      }
+    }
+
+    function render() {
+      const year = viewDate.getFullYear();
+      const month = viewDate.getMonth();
+      document.getElementById('yearSelect').value = year;
+      document.getElementById('monthSelect').value = month;
+
+      const firstDay = new Date(year, month, 1).getDay();
+      const totalDays = new Date(year, month + 1, 0).getDate();
+      const grid = document.getElementById('calendarGrid');
+      grid.innerHTML = '';
+
+      for (let i = 0; i < firstDay; i++) grid.innerHTML += `<div></div>`;
+
+      for (let d = 1; d <= totalDays; d++) {
+        const s = Solar.fromYmd(year, month + 1, d);
+        const l = s.getLunar();
+        const gzDay = l.getDayInGanZhi();
+        
+        let markHtml = "";
+        if (selectedElement && selectedTypes.length > 0) {
+          selectedTypes.forEach(type => {
+            if (FATE_RULES[selectedElement][type]?.includes(gzDay)) {
+              markHtml += `<div class="mark-label">${type === '財旺日' ? '💰 財旺' : '🚀 事業'}</div>`;
+            }
+          });
+        }
+
+        const cell = document.createElement('div');
+        cell.className = `day-cell p-1 flex flex-col items-center justify-start`;
+        cell.innerHTML = `<span class="text-4xl leading-none mb-1">${d}</span><span class="text-base opacity-60 font-medium">${gzDay}</span>${markHtml}`;
+        cell.onclick = () => {
+          document.querySelectorAll('.day-cell').forEach(c => c.classList.remove('selected-day'));
+          cell.classList.add('selected-day');
+          document.getElementById('solarDetail').innerText = `${year}/${month+1}/${d}`;
+          document.getElementById('lunarDetail').innerText = `${l.getMonthInChinese()}月${l.getDayInChinese()}`;
+          document.getElementById('gzDetail').innerText = `${l.getYearInGanZhi()} ${l.getMonthInGanZhi()} ${l.getDayInGanZhi()}`;
+        };
+        grid.appendChild(cell);
+      }
+    }
+
+    function handleSelectChange() {
+      const y = parseInt(document.getElementById('yearSelect').value);
+      const m = parseInt(document.getElementById('monthSelect').value);
+      viewDate = new Date(y, m, 1);
+      render();
+    }
+
+    function setElement(el) { selectedElement = el; updateButtonUI(); render(); }
+    function toggleType(type) { 
+      const i = selectedTypes.indexOf(type);
+      i > -1 ? selectedTypes.splice(i, 1) : selectedTypes.push(type);
+      updateButtonUI(); render(); 
+    }
+    function clearFilters() { selectedElement = null; selectedTypes = []; updateButtonUI(); render(); }
+    
+    function updateButtonUI() {
+      ["金","木","水","火","土"].forEach(e => {
+        const btn = document.getElementById(`btn-el-${e}`);
+        if(btn) btn.className = `btn-base ${selectedElement === e ? 'active' : ''}`;
+      });
+      ["財旺日","事業日"].forEach(t => {
+        const btn = document.getElementById(`btn-ty-${t}`);
+        if(btn) btn.className = `btn-base ${selectedTypes.includes(t) ? 'active' : ''}`;
+      });
+    }
+
+    function changeMonth(n) { viewDate.setMonth(viewDate.getMonth() + n); render(); }
+    init();
+  </script>
+</body>
+</html>
